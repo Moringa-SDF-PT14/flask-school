@@ -1,8 +1,52 @@
 import requests
 from flask import Flask, render_template, request, jsonify, make_response, session
+from flask_sqlalchemy import SQLAlchemy
+from flask_migrate import Migrate
 
 # instantiate a flask app
 app = Flask(__name__)
+
+# configure app
+# SQLAlchemy
+## TODO: Configure creat_all to setup/lookup db in a specific folder
+app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///app.sqlite3"
+
+# initialize ORM
+db = SQLAlchemy(app)
+
+# intialize migrations
+migrate = Migrate(app, db)
+
+# Define Schema (Table/Relationships)
+
+class User(db.Model):
+    __tablename__ = "users"
+
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), unique=True, nullable=False)
+    username = db.Column(db.String(50), unique=True, nullable=False)
+    is_active = db.Column(db.Boolean, default=False, nullable=False)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "username": self.username,
+            "email": self.email
+        }
+
+
+class Course(db.Model):
+    __tablename__ = "courses"
+
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.String(120), unique=True, nullable=False)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "title": self.title
+        }
+
 
 # secret key for hashing
 app.secret_key = "value here ..."
@@ -150,6 +194,93 @@ def todays_lunch():
     except requests.exceptions.Timeout:
         return jsonify({"error": "The mealdb service did not respond in time"}), 500
 
+
+
+# --- SQLAlchemy CRUD ---
+# TODO: Implement error handling for all views
+
+# 1. Create
+@app.route("/api/v2/users", methods=["POST"])
+def create_user(): 
+    data = request.get_json()
+
+    # retrieve data
+    username = data["username"]
+    email = data["email"]
+
+    # Instantiate a User object
+    new_user = User(username=username, email=email)
+
+    # Perform insert action to db
+    db.session.add(new_user)
+
+    # commit transaction
+    db.session.commit()
+
+    output = {
+        "status": "Success",
+        "message": "User created successfully",
+        "data": new_user.to_dict()
+    }
+
+    return jsonify(output), 201
+
+# View all users
+# TODO: View a single user
+@app.route("/api/v2/users", methods=["GET"])
+def view_users():
+    results = db.session.scalars(db.select(User)).all()
+    
+    output = {
+            "status": "Success",
+            "message": "Users retrieved successfully",
+            "data": [ user.to_dict() for user in results ]
+        }
+
+    return jsonify(output), 200
+
+@app.route("/api/v2/users/<int:id>", methods=["PUT", "PATCH"])
+def update_user(id):
+    # retrieve single entity
+    user = db.session.get(User, id)
+
+    if not user:
+        return jsonify({ "error": "The user does not exist" }), 404
+
+    data = request.get_json()
+
+    # Update db
+    if "email" in data:
+        user.email = data["email"]
+
+    if "username" in data:
+        user.username = data["username"]
+
+    # commit changes
+    db.session.commit()
+
+    return jsonify({
+        "message": "Updated user successfully",
+        "data": user.to_dict()
+    })
+
+@app.route("/api/v2/users/<int:id>", methods=["DELETE"])
+def delete_user(id):
+    user = db.session.get(User, id)
+
+    if not user:
+        return jsonify({ "error": "The user does not exist" }), 404
+
+    db.session.delete(user)
+    db.session.commit()
+
+    return jsonify({ "message": "The user has been deleted" }), 200
+
 if __name__ == "__main__":
+
+    # finish last configs
+    # with app.app_context():
+    #     db.create_all()
+
     # start flask server
     app.run(debug=True, port=5000)

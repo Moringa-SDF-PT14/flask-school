@@ -39,3 +39,27 @@ ORM (Object Relational Mapper) -> Program that bridges database tables / documen
 3. Apply changes
 `flask db upgrade`
 
+# 25 - Aug
+
+Today we cover the following
+
+## Agenda
+
+1. Seeding
+2. Advanced Querying Techniques (SQLAlchemy)
+3. Modelling Relationships
+4. Serialization
+5. Validations & Constraints
+
+#### Partial Matching In SQL
+
+- Use the `LIKE` keyword to partial match a record
+- Use the `%` to represent the partial match
+
+Ways to Partial Match
+
+1. Exact Match
+2. Suffix - Characters at the End
+3. Prefix - Characters at the beginning
+4. Full WildCard (Both Prefix & Suffix) 
+

@@ -2,6 +2,7 @@ import requests
 from flask import Flask, render_template, request, jsonify, make_response, session
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
+from sqlalchemy import or_, and_
 
 # instantiate a flask app
 app = Flask(__name__)
@@ -31,7 +32,9 @@ class User(db.Model):
         return {
             "id": self.id,
             "username": self.username,
-            "email": self.email
+            "email": self.email,
+            "bio": self.profile.bio,
+            "posts": [ post.to_dict() for post in self.posts ]
         }
 
 
@@ -46,6 +49,68 @@ class Course(db.Model):
             "id": self.id,
             "title": self.title
         }
+
+
+class Profile(db.Model):
+    __tablename__ = "profiles"
+
+    id = db.Column(db.Integer, primary_key=True)
+    bio = db.Column(db.Text)
+
+    # Definition at DB level
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), unique=True, nullable=False)
+
+    # Definition at ORM level (1:1)
+    user = db.relationship("User", backref=db.backref("profile", uselist=False))
+
+    def to_dict(self):
+        return {
+            "user": self.user.to_dict(),
+            "bio": self.bio
+        }
+
+class Post(db.Model):
+    __tablename__ = "posts"
+
+    id = db.Column(db.Integer, primary_key=True)
+    title = db.Column(db.Text)
+
+    # Definition at DB level
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), unique=False, nullable=False)
+
+    # Definition at ORM level (1:M)
+    user = db.relationship("User", backref=db.backref("posts", uselist=True, lazy=True))
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "title": self.title,
+        }
+
+post_tags = db.Table(
+    "post_tags",
+    db.Column("post_id", db.Integer, db.ForeignKey("posts.id"), primary_key=True),
+    db.Column("tag_id", db.Integer, db.ForeignKey("tags.id"), primary_key=True),
+)
+
+class Tag(db.Model):
+    __tablename__ = "tags"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), nullable=False, unique=True)
+
+    # M:M Relationship
+    posts = db.relationship("Post", secondary=post_tags, backref=db.backref("tags", lazy=True))
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "posts": [ post.to_dict()  for post in self.posts]
+        }
+
+
+
 
 
 # secret key for hashing
@@ -275,6 +340,86 @@ def delete_user(id):
     db.session.commit()
 
     return jsonify({ "message": "The user has been deleted" }), 200
+
+
+@app.route("/api/v3/queries/<string:username>/<string:email>")
+def advanced_queries(username, email):
+
+    # Exact matching
+    q1 = db.select(User).where(User.username == username)
+    out1 = db.session.scalars(q1).first()
+    clean_out1 = None
+    if out1:
+        clean_out1 = out1.to_dict()
+
+
+    # Partial Matching (LIKE)
+    q2 = db.select(User).where(User.email.like(f"%{email}%"))
+    # SELECT * FROM users WHERE email LIKE '%email%'
+    out2 = db.session.scalars(q2).all()
+    clean_out2 = [ user.to_dict()  for user in out2 ]
+
+    # Sorting & Ordering
+    q3 = db.select(User).order_by(User.username.asc())
+    out3 = db.session.scalars(q3).all()
+    clean_out3 = [ user.to_dict()  for user in out3 ]
+
+    # Pagination
+    q4 = db.select(User).offset(2).limit(1)
+    out4 = db.session.scalars(q4).all()
+    clean_out4 = [ user.to_dict()  for user in out4 ]
+
+    # Combine conditions (AND/OR)
+    q5 = db.select(User).where(
+        and_(User.email.like("%@gmail.com"), User.username.like("%_01"))
+    )
+    out5 = db.session.scalars(q5).all()
+    clean_out5 = [ user.to_dict()  for user in out5 ]
+
+
+    output = {
+        "q1" : {
+            "query": f"Find exact match for `{username}`",
+            "result": clean_out1
+        },
+        "q2": {
+            "query": f"Find match for user emails ending in {email}",
+            "result": clean_out2
+        },
+        "q3" : {
+            "query": "Find all users sorted by username in descending order",
+            "result": clean_out3
+        },
+        "q4": {
+            "query": "Find 1 item after the first 2",
+            "result": clean_out4
+        },
+        "q5": {
+            "query": "Find item where email ends in `@gmail.com` and userame ends in `_01`",
+            "result": clean_out5
+        }
+    }
+
+
+    return jsonify(output), 200
+
+@app.route("/api/v3/relationships/<int:id>")
+def relationships(id):
+    q1 = User.query.get(id)
+    # output = db.session.scalar(q1)
+    out = None
+
+    q2 = Tag.query.get(1)
+
+
+    if q1:
+        out = q1.to_dict()
+
+    return jsonify({
+        "message": "Success",
+        "data": q2.to_dict()
+    }), 200
+
 
 if __name__ == "__main__":
 

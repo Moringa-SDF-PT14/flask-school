@@ -16,3 +16,4 @@ python_version = "3.14"
 
 [scripts]
 start = "python app.py"
+seed = "python seed.py"

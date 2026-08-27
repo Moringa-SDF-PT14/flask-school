@@ -1,8 +1,13 @@
-from app import app, db, User, Profile, Post, Tag
+from app import app, db, User, Profile, Post, Tag, Pet, Owner
 
 with app.app_context():
     print("Clearing existing data ... ")
     User.query.delete()
+    Profile.query.delete()
+    Post.query.delete()
+    Tag.query.delete()
+    Pet.query.delete()
+    Owner.query.delete()
     print("Existing data cleared.")
 
     print("Seeding fresh data, please wait.")
@@ -23,10 +28,22 @@ with app.app_context():
     post2 = Post(title="Python wueeeh", user_id=1)
     post2.tags.append(tag1)
 
-    db.session.add_all([u1, u2, u3, u4, tag1])
+    owner1 = Owner(name="Shallum")
+    owner2 = Owner(name="Cindy")
+    owner3 = Owner(name="Erick")
+
+    pet1 = Pet(name="Bosco", species="Africanus", owner_id=owner1.id)
+    pet2 = Pet(name="Fluffy", species="Domestic Cat", owner_id=owner2.id)
+    pet3 = Pet(name="Lizzy", species="Lizardinho", owner_id=owner2.id)
+
+    owner1.pets.append(pet1)
+    owner2.pets.append(pet2, pet3)
+
+
+    db.session.add_all([u1, u2, u3, u4, tag1, owner1, owner2, owner3])
     db.session.commit()
 
-    db.session.add_all([p1, p2, p3, p4, post1, post2])
+    db.session.add_all([p1, p2, p3, p4, post1, post2, pet1, pet2, pet3])
     db.session.commit()
 
     print("Data seeding complete.")

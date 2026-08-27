@@ -2,7 +2,9 @@ import requests
 from flask import Flask, render_template, request, jsonify, make_response, session
 from flask_sqlalchemy import SQLAlchemy
 from flask_migrate import Migrate
-from sqlalchemy import or_, and_
+from sqlalchemy import or_, and_, CheckConstraint
+from sqlalchemy_serializer import SerializerMixin
+from sqlalchemy.orm import validates
 
 # instantiate a flask app
 app = Flask(__name__)
@@ -110,6 +112,43 @@ class Tag(db.Model):
         }
 
 
+class Owner(db.Model, SerializerMixin):
+    __tablename__ = "owners"
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), nullable=False)
+
+    # 1:M relationship
+    pets = db.relationship("Pet", backref="owner")
+
+    # stop pets from serializing its owner reference
+    serialize_rules = ("-pets.owner",)
+
+
+class Pet(db.Model, SerializerMixin):
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(200), nullable=False) # DB Constraint
+    species = db.Column(db.String(200), nullable=False)
+    owner_id = db.Column(db.Integer, db.ForeignKey("owners.id"))
+
+    serialize_rules = ("-owner.pets",)
+
+    #TODO: Add and migrate a numerical value for this table
+    __table_args__ = (
+        CheckConstraint("id > 0", name="minimum_id_check"),
+    )
+
+    @validates("name", "species")
+    def validate_name(self, key, value):
+        isString = isinstance(value, str)
+        strippedValue = value.strip()
+        if not value or not isString or len(strippedValue) == 0:
+            raise ValueError(f"{key} can not be empty")
+        if len(strippedValue) < 3:
+            raise ValueError(f"{key} can not be less than three characters")
+        return value
+    
 
 
 
@@ -419,6 +458,18 @@ def relationships(id):
         "message": "Success",
         "data": q2.to_dict()
     }), 200
+
+@app.route("/api/v4/serialization")
+def serialization():
+    pets = Pet.query.all()
+    pets_json = [ pet.to_dict(only=("owner",  "name")) for pet in pets ]
+
+    output = {
+        "data": pets_json,
+        "message": "retrieved pets success" 
+    }
+
+    return jsonify(output), 200
 
 
 if __name__ == "__main__":
